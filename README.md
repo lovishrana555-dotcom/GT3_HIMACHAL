@@ -4,6 +4,8 @@ A 3D driving game in the browser: a Himalayan hill road, in three.js with Rapier
 
 ![The car on the road, under prayer flags](assets/cover.webp)
 
+**Play it: https://gt3-himachal.vercel.app/**
+
 ## Run it
 
 There is no build step. Run `npm start` and open http://localhost:8080. On Vercel, import this repository and press Deploy: `vercel.json` has the settings, and every push to `main` updates the site.
