@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 RS Himachal</title>
+<meta name="description" content="A 3D driving game in the browser: take a Porsche 911 GT3 RS up a winding Himachal mountain road, get into any vehicle, race, and give way to the cows.">
+<meta property="og:title" content="GT3 RS Himachal">
+<meta property="og:description" content="A 3D driving game in the browser: take a Porsche 911 GT3 RS up a winding Himachal mountain road, get into any vehicle, race, and give way to the cows.">
+<meta property="og:type" content="website">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a5a36">
+<link rel="preload" as="image" href="./assets/cover.webp" type="image/webp" media="(min-aspect-ratio: 17/20)">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/jsm/", "rapier": "./vendor/rapier.es.js" } }
+</script>
+<style>
+@font-face { font-family: Mukta; src: url(./assets/mukta-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-display: swap; unicode-range: U+0000-00FF, U+2013-2022; }
+@font-face { font-family: Mukta; src: url(./assets/mukta-devanagari-500-normal.woff2) format("woff2"); font-weight: 500; font-display: swap; unicode-range: U+0900-097F, U+200C-200D, U+20B9, U+A8E0-A8FF; }
+@font-face { font-family: Mukta; src: url(./assets/mukta-latin-800-normal.woff2) format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0000-00FF, U+2013-2022; }
+@font-face { font-family: Mukta; src: url(./assets/mukta-devanagari-800-normal.woff2) format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0900-097F, U+200C-200D, U+20B9, U+A8E0-A8FF; }
+:root { color-scheme: dark; --ink: rgb(14 20 18 / .82); --cream: #fdfcf6; --green: #0a6a3c; --yellow: #f3c119; --pad: max(16px, 2vw); --display: Mukta, system-ui, sans-serif; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; background: #8fa9c4 url(./assets/cover.webp) 78% 50% / cover no-repeat; color: var(--cream); font: 500 16px/1.45 Mukta, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#game { opacity: 0; transition: opacity 1.1s; } .ready #game { opacity: 1; }
+@media (max-aspect-ratio: 17/20) { body { background: #4a3d30 url(./assets/cover-tall.webp) 58% 0 / auto max(78%, 120vw) no-repeat; } }
+#game:active { cursor: grabbing; }
+button { font: inherit; border: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+
+.intro { position: fixed; inset: auto 0 0 0; padding: 0 var(--pad) max(22px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 14px; text-align: center; transition: opacity .3s, transform .35s, visibility .35s; }
+.playing .intro { opacity: 0; visibility: hidden; transform: translateY(40px); }
+.panel { background: var(--green); border: 5px solid var(--cream); outline: 5px solid var(--green); border-radius: 18px; padding: 24px clamp(20px, 4vw, 40px) 28px; display: grid; justify-items: center; gap: 14px; max-width: 620px; }
+h1 { margin: 0; font: 800 clamp(34px, 6vw, 52px)/1 var(--display); }
+.panel p { margin: 0; text-wrap: pretty; }
+details { font-size: 15px; } summary { cursor: pointer; width: max-content; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(253 252 246 / .45); } summary:hover { text-decoration-color: var(--cream); } details .keys { margin-top: 12px; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; font-size: 15px; }
+kbd { display: inline-block; font: 600 14px/1 Mukta, sans-serif; background: var(--cream); color: #14201b; border-radius: 6px; padding: 7px 8px 5px; margin-right: 6px; }
+#start { background: var(--yellow); color: #14140f; font: 800 25px/1 var(--display); padding: 18px 40px 14px; border-radius: 10px; }
+#start:hover { background: #ffd23a; }
+#barwrap { width: min(320px, 70vw); height: 12px; border-radius: 9px; background: #07492a; overflow: hidden; }
+#bar { height: 100%; background: var(--yellow); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
+.credit { margin: 0; font-size: 13px; font-weight: 450; background: var(--ink); padding: 4px 12px; border-radius: 12px; }
+a { color: inherit; }
+
+.hud { position: fixed; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.playing .hud { opacity: 1; visibility: visible; }
+.stats { top: max(14px, env(safe-area-inset-top)); left: var(--pad); display: flex; gap: 10px; }
+.stats div { background: var(--ink); border-radius: 14px; padding: 8px 15px 9px; }
+.stats span { display: block; font-size: 13px; color: #c9d3cd; line-height: 1.3; }
+.stats b { display: block; font: 800 23px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+#lap { min-width: 86px; }
+.tools { top: max(14px, env(safe-area-inset-top)); right: var(--pad); display: flex; gap: 8px; }
+.tools button { pointer-events: auto; min-height: 44px; padding: 0 15px; border-radius: 14px; background: var(--ink); color: var(--cream); font-size: 14px; }
+.tools button:hover { background: #26332d; }
+.pair { display: flex; gap: 8px; } #view { min-width: 124px; text-align: left; } #season { min-width: 106px; text-align: left; } .touch #view { min-width: 100px; } .touch #season { min-width: 78px; }
+.music { display: flex; align-items: center; background: var(--ink); border-radius: 14px; padding-right: 14px; }
+.tools .music button { background: none; padding-right: 8px; } .tools .music button:hover { text-decoration: underline; text-underline-offset: 4px; }
+#volume { pointer-events: auto; -webkit-appearance: none; appearance: none; width: 96px; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: none; }
+#volume::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--yellow) var(--v, 60%), #59655f var(--v, 60%)); }
+#volume::-moz-range-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--yellow) var(--v, 60%), #59655f var(--v, 60%)); }
+#volume::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: var(--cream); }
+#volume::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--cream); }
+.tools kbd { padding: 4px 6px; font-size: 13px; box-shadow: none; }
+#map { border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 5px var(--ink); bottom: max(16px, env(safe-area-inset-bottom)); left: var(--pad); width: 146px; height: 146px; }
+.speedo { bottom: max(14px, env(safe-area-inset-bottom)); right: var(--pad); width: 184px; height: 184px; }
+.speedo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.speedo .face { fill: rgb(14 20 18 / .86); } .speedo path { fill: none; }
+.speedo .track { stroke: #3a4540; stroke-width: 5; } .speedo .high { stroke: #8f2a22; stroke-width: 5; }
+#sweep { stroke: var(--yellow); stroke-width: 5; stroke-dasharray: 100 100; stroke-dashoffset: 100; }
+.speedo .minor { stroke: #93a09a; stroke-width: 1.6; } .speedo .major { stroke: var(--cream); stroke-width: 3; }
+.nums text { fill: var(--cream); font: 500 14px Mukta, sans-serif; text-anchor: middle; dominant-baseline: central; }
+#needle { transform-origin: 100px 100px; transform: rotate(-120deg); } #needle path { fill: #ff4a30; } .speedo .hub { fill: #20292a; stroke: #ff4a30; stroke-width: 2.5; }
+.speedo p { position: absolute; left: 0; right: 0; bottom: 3%; margin: 0; text-align: center; line-height: 1; }
+.speedo b { display: block; font: 800 38px/.95 var(--display); font-variant-numeric: tabular-nums; } .speedo span { font-size: 13px; color: #c9d3cd; }
+#gear { position: absolute; left: 0; right: 0; top: 31%; text-align: center; font: 800 17px/1 var(--display); color: var(--yellow); }
+#toast { position: fixed; top: 17%; left: 50%; translate: -50% 0; background: var(--yellow); border: 3px solid #14140f; color: #14140f; font: 800 clamp(21px, 3vw, 31px)/1.05 var(--display); padding: 14px 24px 9px; border-radius: 10px; white-space: nowrap; opacity: 0; transform: translateY(12px) scale(.92); pointer-events: none; transition: opacity .25s, transform .3s cubic-bezier(.2, 1.6, .4, 1); }
+#toast.show { opacity: 1; transform: none; }
+
+#prompts, #fetching { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; }
+#prompts { display: flex; gap: 8px; pointer-events: none; }
+#prompts button, #fetching { margin: 0; min-height: 46px; padding: 0 18px; border-radius: 12px; background: var(--ink); color: var(--cream); font-size: 16px; white-space: nowrap; }
+#fetching { display: grid; place-items: center; opacity: 0; visibility: hidden; }
+#prompts button { display: none; }
+.playing #prompts button.on { display: block; pointer-events: auto; } .fetching #fetching { opacity: 1; visibility: visible; } .fetching #prompts, .inspecting #prompts, .choosing #prompts { visibility: hidden; }
+#prompts button:hover, #leave:hover { background: #26332d; }
+
+.onfoot { display: none; } .afoot .onfoot { display: inline; } .afoot .incar, .afoot .speedo, .afoot [data-hold="reverse"], .afoot [data-hold="horn"] { display: none; }
+#rstats, #standing { display: none; } .racing #rstats { display: flex; } .racing .stats:not(#rstats) { display: none; }
+.racing #standing { display: block; } #standing { top: calc(max(14px, env(safe-area-inset-top)) + 72px); left: var(--pad); margin: 0; padding: 9px 16px 9px 34px; border-radius: 14px; background: var(--ink); font-size: 15px; line-height: 1.6; font-variant-numeric: tabular-nums; white-space: pre; } #standing .me { color: var(--yellow); font-weight: 800; }
+#place, #laps { min-width: 62px; } #racetime { min-width: 84px; }
+#count { position: fixed; top: 24%; left: 50%; translate: -50% 0; font: 800 clamp(90px, 17vw, 190px)/1 var(--display); color: var(--yellow); -webkit-text-stroke: 5px #14140f; paint-order: stroke fill; pointer-events: none; opacity: 0; } #count.pop { animation: pop .95s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes pop { 0% { opacity: 0; transform: scale(1.5); } 18%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.9); } }
+#tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; } #tags span { position: absolute; left: 0; top: 0; padding: 2px 9px 0; border-radius: 8px; background: var(--ink); font-size: 13px; white-space: nowrap; } body:not(.playing) #tags, .inspecting #tags { visibility: hidden; }
+#invite { position: fixed; top: calc(max(14px, env(safe-area-inset-top)) + 62px); left: 50%; translate: -50% 0; min-height: 48px; max-width: calc(100vw - 32px); padding: 4px 18px 2px; border-radius: 12px; background: var(--yellow); color: #14140f; font-weight: 800; }
+.sheet { position: fixed; top: 50%; left: 50%; translate: -50% -50%; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; background: var(--green); border: 4px solid var(--cream); border-radius: 16px; padding: 20px 24px 22px; display: grid; gap: 13px; }
+.sheet h2 { margin: 0; font: 800 32px/1.1 var(--display); } .sheet p { margin: 0; font-size: 15px; }
+#courses { display: grid; gap: 8px; } #courses button { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; text-align: left; padding: 9px 14px 8px; border-radius: 12px; background: #07492a; color: var(--cream); }
+#courses button:hover, #courses button:focus-visible { background: var(--yellow); color: #14140f; } #courses svg { width: 84px; height: 54px; } #courses path { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linejoin: round; }
+#courses b { display: block; font: 800 20px/1.2 var(--display); } #courses small { display: block; font-size: 14px; line-height: 1.35; } #courses i { font-style: normal; font-size: 14px; font-weight: 800; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #07492a; } .seg button { flex: 1; min-height: 40px; padding: 2px 12px 0; border-radius: 9px; background: none; color: var(--cream); font-size: 15px; } .seg button:hover { background: #0c5c37; } .seg button[aria-pressed="true"] { background: var(--cream); color: #14201b; font-weight: 800; }
+#levelrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; font-size: 15px; } #levelrow .seg { flex: 1 1 250px; }
+.ends { display: flex; flex-wrap: wrap; gap: 8px; } .ends button { min-height: 44px; padding: 3px 18px 0; border-radius: 10px; background: #07492a; color: var(--cream); } .ends button:hover { background: #0c5c37; } #again { background: var(--yellow); color: #14140f; font-weight: 800; } #again:hover { background: #ffd23a; }
+#ask { width: min(430px, calc(100vw - 24px)); outline: none; } #ask .ends button { flex: 1 1 auto; } #askyes { background: var(--yellow); color: #14140f; font-weight: 800; } #askyes:hover { background: #ffd23a; } .touch #ask kbd { display: none; }
+#result { top: auto; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% 0; width: min(430px, calc(100vw - 24px)); } #result table { border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; } #result td { padding: 3px 0; } #result td:first-child { width: 34px; } #result td:last-child { text-align: right; } #result .me { color: var(--yellow); font-weight: 800; }
+.choosing #result, .choosing #invite, .choosing .pads { display: none !important; }
+.inspecting .hud { opacity: 0; visibility: hidden; }
+#inspect { position: fixed; inset: 0; pointer-events: none; }
+#inspect button { pointer-events: auto; }
+#labels button { position: absolute; left: 0; top: 0; min-height: 34px; padding: 3px 12px 0; border-radius: 9px; background: var(--ink); color: var(--cream); font-size: 14px; white-space: nowrap; }
+#labels button:hover { background: var(--yellow); color: #14140f; }
+#leave { position: absolute; top: max(14px, env(safe-area-inset-top)); right: var(--pad); min-height: 46px; padding: 2px 18px 0; border-radius: 12px; background: var(--ink); color: var(--cream); }
+#part { pointer-events: auto; position: absolute; left: var(--pad); bottom: max(20px, env(safe-area-inset-bottom)); width: min(390px, calc(100% - 2 * var(--pad))); background: var(--green); border: 4px solid var(--cream); outline: 4px solid var(--green); border-radius: 14px; padding: 18px 22px 20px; margin: 4px; }
+#part h2 { margin: 0 0 4px; font: 800 28px/1.15 var(--display); } #part p { margin: 0 0 12px; font-size: 16px; }
+#part dl { margin: 0 0 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; font-size: 15px; } #part dt { color: #cfe6d9; } #part dd { margin: 0; font-weight: 800; text-align: right; }
+#part button { min-height: 44px; padding: 3px 16px 0; border-radius: 9px; background: var(--yellow); color: #14140f; font-weight: 800; }
+.pads { display: none; }
+.touch #prompts kbd, .touch #invite kbd, .touch .keys kbd, .touch .tools kbd, .touch .desk, .touch details { display: none; }
+body:not(.touch) .mob { display: none; }
+.touch .pads { display: block; position: fixed; inset: auto 0 0; }
+.touch #stick { pointer-events: auto; position: absolute; left: var(--pad); bottom: max(22px, env(safe-area-inset-bottom)); width: 136px; height: 136px; border-radius: 50%; background: rgb(14 20 18 / .5); touch-action: none; display: grid; place-items: center; }
+#knob { width: 58px; height: 58px; border-radius: 50%; background: var(--cream); pointer-events: none; }
+.touch .holds { position: absolute; right: var(--pad); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 74px 74px; gap: 10px; }
+.holds button { pointer-events: auto; touch-action: none; height: 66px; border-radius: 20px; background: rgb(14 20 18 / .7); color: var(--cream); font-size: 14px; }
+.holds button:first-child { grid-column: 1 / 3; background: #c4161c; font: 800 20px/1 var(--display); }
+.holds .wide { grid-column: 1 / 3; height: 50px; }
+.holds button:active { filter: brightness(1.4); }
+.touch #map { top: calc(max(14px, env(safe-area-inset-top)) + 74px); bottom: auto; width: 92px; height: 92px; }
+.touch .speedo { top: calc(max(14px, env(safe-area-inset-top)) + 62px); bottom: auto; width: 116px; height: 116px; }
+.touch .speedo b { font-size: 25px; } .touch .speedo span { font-size: 11px; } .touch .nums, .touch .speedo .minor { display: none; } .touch #gear { font-size: 14px; }
+@media (max-width: 960px) { .tools { flex-direction: column-reverse; align-items: flex-end; } }
+@media (max-width: 960px) { .touch .speedo { top: calc(max(14px, env(safe-area-inset-top)) + 160px); } }
+@media (max-width: 760px) { #standing { display: none !important; } }
+@media (max-width: 460px) { #volume { width: 78px; } }
+@media (max-width: 760px) { .stats div { padding: 6px 12px 7px; } .stats b { font-size: 19px; } .panel { padding: 20px; } }
+@media (max-width: 760px) { .touch #prompts { bottom: auto; top: 50%; } #part { padding: 12px 16px; } #part h2 { font-size: 23px; } #part p { font-size: 15px; margin-bottom: 8px; } #part dl { margin-bottom: 10px; font-size: 14px; } }
+@media (max-width: 460px) { .stats { gap: 6px; } .stats div { padding: 5px 9px; } .stats b { font-size: 16px; } #lap { min-width: 64px; } .tools button { padding: 0 10px; } }
+@media (max-height: 560px) { .panel { gap: 9px; padding: 14px 24px; } h1 { font-size: 30px; } .touch #map { display: none; } }
+.touch #toast { top: 40%; }
+@media (max-height: 560px) { .tools { flex-flow: row wrap; justify-content: flex-end; max-width: 345px; } .touch .speedo { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); right: 50%; translate: 50% 0; width: 108px; height: 108px; } .touch #prompts { top: auto; bottom: 128px; } #standing { display: none !important; } .sheet { gap: 8px; padding: 12px 18px; } .sheet h2 { font-size: 24px; } #courses svg { height: 36px; } #courses button { padding: 4px 12px; } }
+.touch #standing { top: calc(max(14px, env(safe-area-inset-top)) + 184px); } body:has(#result:not([hidden])) .pads { display: none !important; }
+@media (max-width: 760px) and (min-height: 561px) { .touch.afoot #prompts { top: 33%; } }
+@media (max-width: 380px) { .pair { gap: 5px; } .tools .pair button { padding: 0 9px; } .touch #view { min-width: 88px; } .touch #season { min-width: 66px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (min-aspect-ratio: 17/20) { .intro { justify-items: start; } .panel { max-width: min(440px, 44vw); justify-items: start; text-align: left; } .keys { justify-content: start; } .credit { text-align: left; max-width: 760px; } }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="3D driving game on a Himalayan road. Use the arrow keys to drive."></canvas>
+
+<section class="intro">
+  <div class="panel">
+    <h1>GT3 RS <span lang="hi">हिमाचल</span></h1>
+    <p>A mountain road in Himachal, and everything around it. Drive anywhere, get into any vehicle you meet, race, and give way to cows.</p>
+    <div class="keys desk">
+      <span><kbd>W A S D</kbd>or<kbd style="margin-left:6px">↑ ↓ ← →</kbd>drive</span><span><kbd>Shift</kbd>boost</span><span><kbd>Space</kbd>handbrake</span>
+    </div>
+    <details class="desk"><summary>All controls</summary><div class="keys">
+      <span><kbd>F</kbd>get in or out</span><span><kbd>G</kbd>race</span><span><kbd>C</kbd>change view</span><span><kbd>E</kbd>look over the car</span><span><kbd>Y</kbd>season</span><span><kbd>T</kbd>time of day</span><span><kbd>H</kbd>horn</span><span><kbd>R</kbd>back to road</span><span><kbd>N</kbd>music</span><span><kbd>M</kbd>sound</span>
+    </div></details>
+    <p class="mob">Push the stick to steer. Drag the view to look around.</p>
+    <div id="barwrap"><div id="bar"></div></div>
+    <span id="loading" role="status">Building the mountain</span>
+    <button id="start" hidden>Start driving</button>
+  </div>
+  <p class="credit"><b>An AI experiment by <a href="https://lovishrana1.framer.website/" target="_blank" rel="noopener">Lovish Rana</a>.</b> Fan-made, not affiliated with Porsche. Car model by <a href="https://sketchfab.com/3d-models/porsche-gt3-rs-e738eae819c34d19a31dd066c45e0f3d" target="_blank" rel="noreferrer">Black Snow</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, modified. Leaf photos from <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> (MIT), bark from <a href="https://ambientcg.com" target="_blank" rel="noreferrer">ambientCG</a>. Walking and running from <a href="http://mocap.cs.cmu.edu" target="_blank" rel="noreferrer">CMU motion capture</a>.</p>
+</section>
+
+<div class="hud stats"><div><span>Chai</span><b id="chai">0 of 12</b></div><div><span>Potholes hit</span><b id="holes">0</b></div><div><span id="lapname">Best loop</span><b id="lap">None yet</b></div></div>
+<div class="hud stats" id="rstats"><div><span>Place</span><b id="place">1 of 6</b></div><div><span>Lap</span><b id="laps">1 of 3</b></div><div><span>Time</span><b id="racetime">0:00.0</b></div></div>
+<ol class="hud" id="standing"></ol>
+<div class="hud tools"><div class="pair"><button id="racebtn"><kbd>G</kbd><span>Race</span></button><button id="season"><kbd>Y</kbd><span>Summer</span></button><button id="view"><kbd>C</kbd><span>Behind car</span></button></div><div class="music"><button id="music"><kbd>N</kbd><span>Music on</span></button><input id="volume" type="range" min="0" max="100" step="5" value="60" aria-label="Music volume"></div><button id="mute" aria-pressed="false"><kbd>M</kbd><span>Sound on</span></button></div>
+<canvas id="map" class="hud" aria-label="Map of the road"></canvas>
+<div class="hud speedo" role="img" aria-label="Speedometer"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="face" cx="100" cy="100" r="99"/><path class="track" d="M19.5 146.5A93 93 0 1 1 180.5 146.5"/><path class="high" d="M180.5 53.5A93 93 0 0 1 180.5 146.5"/><path id="sweep" pathLength="100" d="M19.5 146.5A93 93 0 1 1 180.5 146.5"/><path class="minor" d="M22.4 132.1L27.0 130.2M18.9 121.7L27.6 119.4M16.7 111.0L21.7 110.3M16.7 89.0L21.7 89.7M18.9 78.3L27.6 80.6M22.4 67.9L27.0 69.8M33.4 48.9L37.3 51.9M40.6 40.6L47.0 47.0M48.9 33.4L51.9 37.3M67.9 22.4L69.8 27.0M78.3 18.9L80.6 27.6M89.0 16.7L89.7 21.7M111.0 16.7L110.3 21.7M121.7 18.9L119.4 27.6M132.1 22.4L130.2 27.0M151.1 33.4L148.1 37.3M159.4 40.6L153.0 47.0M166.6 48.9L162.7 51.9M177.6 67.9L173.0 69.8M181.1 78.3L172.4 80.6M183.3 89.0L178.3 89.7M183.3 111.0L178.3 110.3M181.1 121.7L172.4 119.4M177.6 132.1L173.0 130.2"/><path class="major" d="M27.3 142.0L38.5 135.5M16.0 100.0L29.0 100.0M27.3 58.0L38.5 64.5M58.0 27.3L64.5 38.5M100.0 16.0L100.0 29.0M142.0 27.3L135.5 38.5M172.7 58.0L161.5 64.5M184.0 100.0L171.0 100.0M172.7 142.0L161.5 135.5"/><g class="nums"><text x="49.8" y="129.0">0</text><text x="42.0" y="100.0">20</text><text x="49.8" y="71.0">40</text><text x="71.0" y="49.8">60</text><text x="100.0" y="42.0">80</text><text x="129.0" y="49.8">100</text><text x="150.2" y="71.0">120</text><text x="158.0" y="100.0">140</text><text x="150.2" y="129.0">160</text></g><g id="needle"><path d="M97.4 112L99 24h2l1.6 88z"/></g><circle class="hub" cx="100" cy="100" r="9"/></svg><i id="gear">N</i><p><b id="speed">0</b><span>km/h</span></p></div>
+<div class="hud pads"><div id="stick"><div id="knob"></div></div><div class="holds"><button data-hold="boost"><span class="incar">Boost</span><span class="onfoot">Run</span></button><button data-hold="reverse">Reverse</button><button data-hold="brake"><span class="incar">Drift</span><span class="onfoot">Jump</span></button><button data-hold="horn" class="wide">Horn</button></div></div>
+<div id="prompts"><button id="door"><kbd>F</kbd><span>Get out</span></button><button id="look"><kbd>E</kbd><span>Look over the car</span></button></div>
+<div id="tags" aria-hidden="true"></div>
+<div id="count" role="status"></div>
+<button id="invite" hidden><kbd>J</kbd><span></span></button>
+<section id="ask" class="sheet" hidden role="dialog" aria-labelledby="asktitle" aria-describedby="asktrack" tabindex="-1"><h2 id="asktitle">Do you want to race?</h2><p id="asktrack"></p><div class="ends"><button id="askyes"><kbd>Enter</kbd><span>Yes, choose a track</span></button><button id="askno"><kbd>Esc</kbd><span>No, keep driving</span></button></div></section>
+<section id="racemenu" class="sheet" hidden aria-labelledby="racetitle"><h2 id="racetitle">Race</h2><div id="who" class="seg" role="group" aria-label="Race against"></div><p id="online"></p><div id="courses"></div><div id="levelrow"><span>Computer drivers</span><div id="level" class="seg" role="group" aria-label="How fast the computer drivers are"></div></div><div class="ends"><button id="quit" hidden>Leave this race</button><button id="closerace">Keep driving</button></div></section>
+<section id="result" class="sheet" hidden aria-labelledby="resulttitle"><h2 id="resulttitle"></h2><table><tbody id="results"></tbody></table><p id="record"></p><div class="ends"><button id="again">Race again</button><button id="other">Choose a track</button><button id="free">Drive on</button></div></section>
+<section id="inspect" hidden aria-label="The car in detail"><div id="labels"></div><aside id="part" hidden><h2></h2><p></p><dl></dl><button>Back to the whole car</button></aside><button id="leave">Back to driving</button></section>
+<p id="fetching" role="status">Bringing the detailed car</p>
+<div id="toast" role="status"></div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

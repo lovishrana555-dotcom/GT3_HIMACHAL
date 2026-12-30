@@ -1,0 +1,7 @@
+{
+  "name": "gt3-himachal",
+  "description": "A 3D drive on a Himachal mountain road, in the browser.",
+  "type": "module",
+  "private": true,
+  "scripts": { "start": "python3 -m http.server 8080" }
+}
